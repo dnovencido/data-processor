@@ -1,0 +1,7 @@
+id,name,email,department,salary,join_date
+3,Bob Johnson,bob.johnson@company.com,Finance,55000,2021-06-10
+5,Alice Brown,alice.brown@company.com,Marketing,65000,2022-02-28
+7,Charlie Wilson,charlie.wilson@company.com,IT,70000,2018-11-05
+8,Diana Lee,diana.lee@company.com,Finance,58000,2021-09-12
+9,John Doe,john.d@company.com,IT,52000,2023-01-10
+10,Jane Smith,jsmith@company.com,HR,62000,2022-07-15

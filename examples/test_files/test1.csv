@@ -1,0 +1,7 @@
+user_id,username,email,phone,country
+1001,alicew,alice@test.com,+123456789,USA
+1002,bobsmith,bob@test.com,+198765432,UK
+1003,charlieb,charlie@test.com,+112233445,Canada
+1004,alicew,alice.w@test.com,+123456789,USA
+1005,davidj,david@test.com,+144332255,Australia
+1006,bobsmith,bob.smith@test.com,+198765432,UK
