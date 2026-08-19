@@ -5,7 +5,7 @@ Utility functions for Data Processor Application
 import os
 import pandas as pd
 from typing import List, Dict, Any
-from config import current_config as config
+from config1 import current_config as config
 
 def validate_file(file_path: str) -> Dict[str, Any]:
     """

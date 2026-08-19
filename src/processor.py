@@ -8,6 +8,8 @@ from typing import List, Dict, Any, Tuple
 import os
 import traceback
 import re
+import json
+from datetime import datetime
 
 class DataProcessor:
     def __init__(self, progress_callback=None):
@@ -646,7 +648,7 @@ class DataProcessor:
             raise Exception(f"Export failed: {str(e)}")
     
     def send_to_php(self, endpoint: str, data: List[Dict]) -> Dict:
-        """Send data to API endpoint with target table information"""
+        """Send data to API endpoint with target table information and import metadata"""
         try:
             # Get target table from file_info (set by GUI)
             target_table = self.file_info.get('target_table', 'egace')
@@ -659,16 +661,34 @@ class DataProcessor:
             
             db_table = table_mapping.get(target_table, 'records')
             
+            # Get import metadata from file_info (set by GUI)
+            import_metadata = self.file_info.get('import_metadata', {})
+            
+            # Prepare metadata with all information
+            metadata = {
+                'total_records': len(data),
+                'timestamp': datetime.now().isoformat(),
+                'source_file': self.file_info.get('filename', 'unknown'),
+                'target_table': db_table,
+                'import_metadata': import_metadata  # This contains user_id and other user info
+            }
+            
+            # Also include user_id at the top level for easy access by PHP
+            if import_metadata.get('user_id'):
+                metadata['user_id'] = import_metadata.get('user_id')
+            if import_metadata.get('user_email'):
+                metadata['user_email'] = import_metadata.get('user_email')
+            
             # Prepare payload with target table information
             payload = {
                 'data': data,
-                'metadata': {
-                    'total_records': len(data),
-                    'timestamp': pd.Timestamp.now().isoformat(),
-                    'source_file': self.file_info.get('filename', 'unknown'),
-                    'target_table': db_table  # This tells PHP which table to insert into
-                }
+                'metadata': metadata
             }
+            
+            print(f"📤 Sending data to {endpoint}")
+            print(f"📋 Target table: {db_table}")
+            print(f"👤 User ID: {import_metadata.get('user_id', 'Not set')}")
+            print(f"📊 Records: {len(data)}")
             
             # Send request
             response = requests.post(

@@ -11,6 +11,7 @@ import json
 import hashlib
 import pandas as pd
 import traceback
+import sys
 from typing import Tuple, List
 
 # Import local modules
@@ -19,10 +20,23 @@ from progress_manager import ProgressManager
 from settings_db import SettingsDB
 
 class DataProcessorGUI:
-    def __init__(self, root):
+    def __init__(self, root, user_data=None):
         self.root = root
-        self.root.title("Data Processor v1.0.0")
+        self.user_data = user_data or {}
+        
+        # Set window title with user info
+        if self.user_data.get('email'):
+            self.root.title(f"Data Processor - {self.user_data.get('email')}")
+        else:
+            self.root.title("Data Processor")
+            
         self.root.geometry("1200x800")
+        
+        # Minimum window size
+        self.root.minsize(900, 600)
+        
+        # Center the window on screen
+        self.center_window()
         
         # Initialize settings database
         self.settings_db = SettingsDB()
@@ -46,8 +60,41 @@ class DataProcessorGUI:
         saved_endpoint = self.settings_db.get_php_endpoint()
         self.php_endpoint = tk.StringVar(value=saved_endpoint)
         
+        # Flag to prevent multiple logout attempts
+        self._is_logging_out = False
+        
         self.setup_gui()
         
+        # Log user info
+        if self.user_data.get('email'):
+            self.log(f"✓ Welcome {self.user_data.get('fullname', self.user_data.get('email'))}!")
+            if self.user_data.get('role'):
+                self.log(f"✓ Role: {self.user_data.get('role')}")
+            self.log(f"✓ Logged in as: {self.user_data.get('email')}")
+            if self.user_data.get('id'):
+                self.log(f"✓ User ID: {self.user_data.get('id')}")
+        else:
+            self.log("✓ Welcome to Data Processor")
+        
+        # Handle window close event
+        self.root.protocol("WM_DELETE_WINDOW", self.on_closing)
+    
+    def center_window(self):
+        """Center the window on the screen"""
+        self.root.update_idletasks()
+        width = self.root.winfo_width()
+        height = self.root.winfo_height()
+        x = (self.root.winfo_screenwidth() // 2) - (width // 2)
+        y = (self.root.winfo_screenheight() // 2) - (height // 2)
+        self.root.geometry(f'{width}x{height}+{x}+{y}')
+    
+    def on_closing(self):
+        """Handle window close event"""
+        if messagebox.askokcancel("Quit", "Do you want to quit?"):
+            self.root.quit()
+            self.root.destroy()
+            os._exit(0)
+    
     def _handle_progress(self, value: int, message: str):
         """Handle progress updates"""
         self.root.after(0, self.progress_manager.update, value, message)
@@ -228,11 +275,35 @@ class DataProcessorGUI:
         main = ttk.Frame(self.root, padding="10")
         main.pack(fill=tk.BOTH, expand=True)
         
+        # ===== TOP BAR WITH USER INFO AND LOGOUT =====
+        top_bar = ttk.Frame(main)
+        top_bar.pack(fill=tk.X, pady=(0, 10))
+        
+        # User info on the left
+        user_frame = ttk.Frame(top_bar)
+        user_frame.pack(side=tk.LEFT)
+        
+        if self.user_data.get('email'):
+            user_text = f"👤 {self.user_data.get('fullname', self.user_data.get('email'))}"
+            if self.user_data.get('role'):
+                user_text += f" ({self.user_data.get('role')})"
+            ttk.Label(user_frame, text=user_text, font=('Arial', 10, 'bold')).pack(side=tk.LEFT)
+        
+        # Logout button on the right
+        logout_frame = ttk.Frame(top_bar)
+        logout_frame.pack(side=tk.RIGHT)
+        
+        logout_btn = ttk.Button(logout_frame, text="🚪 Logout", command=self.logout, width=12)
+        logout_btn.pack(side=tk.RIGHT)
+        
+        # Separator line
+        ttk.Separator(main, orient='horizontal').pack(fill=tk.X, pady=(0, 10))
+        
         # Create notebook for tabs
         notebook = ttk.Notebook(main)
         notebook.pack(fill=tk.BOTH, expand=True)
         
-        # Main tab
+        # Main tab with scrollbar
         main_tab = ttk.Frame(notebook)
         notebook.add(main_tab, text="Data Processing")
         self.setup_main_tab(main_tab)
@@ -247,23 +318,114 @@ class DataProcessorGUI:
         notebook.add(recent_tab, text="Recent Files")
         self.setup_recent_tab(recent_tab)
     
+    def logout(self):
+        """Logout and return to login screen"""
+        if self._is_logging_out:
+            return
+        
+        if messagebox.askyesno("Logout", "Are you sure you want to logout?"):
+            self._is_logging_out = True
+            
+            # Close all child windows
+            for window in self.root.winfo_children():
+                if isinstance(window, tk.Toplevel):
+                    window.destroy()
+            
+            self.user_data = {}
+            self.root.quit()
+            self.root.destroy()
+            
+            try:
+                import subprocess
+                subprocess.Popen([sys.executable, "main.py"])
+                sys.exit(0)
+            except Exception as e:
+                try:
+                    from login import LoginWindow
+                    new_root = tk.Tk()
+                    new_root.iconbitmap(default='')
+                    login_app = LoginWindow(new_root)
+                    new_root.mainloop()
+                except ImportError:
+                    print("Login module not found. Please restart the application.")
+                    sys.exit(0)
+    
     def setup_main_tab(self, parent):
-        """Setup the main processing tab"""
+        """Setup the main processing tab with scrollbar"""
+        
+        # Create a canvas with scrollbar for the main tab
+        main_container = ttk.Frame(parent)
+        main_container.pack(fill=tk.BOTH, expand=True)
+        
+        # Create canvas and scrollbar
+        canvas = tk.Canvas(main_container, highlightthickness=0)
+        scrollbar = ttk.Scrollbar(main_container, orient="vertical", command=canvas.yview)
+        
+        # Create scrollable frame
+        scrollable_frame = ttk.Frame(canvas)
+        
+        scrollable_frame.bind(
+            "<Configure>",
+            lambda e: canvas.configure(scrollregion=canvas.bbox("all"))
+        )
+        
+        # Create window in canvas
+        canvas.create_window((0, 0), window=scrollable_frame, anchor="nw", width=canvas.winfo_width())
+        
+        # Configure canvas scrolling
+        canvas.configure(yscrollcommand=scrollbar.set)
+        
+        # Pack canvas and scrollbar - scrollbar only shows when needed
+        canvas.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+        
+        # Bind canvas resize to update window width
+        def _on_canvas_configure(event):
+            canvas.itemconfig(1, width=event.width)
+        
+        canvas.bind('<Configure>', _on_canvas_configure)
+        
+        # Bind mouse wheel for scrolling
+        def _on_mousewheel(event):
+            canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
+        
+        def _on_mousewheel_shift(event):
+            canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
+        
+        canvas.bind_all("<MouseWheel>", _on_mousewheel)
+        canvas.bind_all("<Shift-MouseWheel>", _on_mousewheel_shift)
+        
+        # Store canvas reference for cleanup
+        self.main_canvas = canvas
+        
+        # ===== CONTENT IN SCROLLABLE FRAME =====
+        content = scrollable_frame
+        
         # File section
-        file_frame = ttk.LabelFrame(parent, text="File Selection", padding="10")
+        file_frame = ttk.LabelFrame(content, text="File Selection", padding="10")
         file_frame.pack(fill=tk.X, pady=(0, 10))
         
         file_row = ttk.Frame(file_frame)
         file_row.pack(fill=tk.X)
         
         ttk.Label(file_row, text="File:").pack(side=tk.LEFT, padx=(0, 5))
+        
         self.file_path = tk.StringVar()
-        ttk.Entry(file_row, textvariable=self.file_path).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 5))
-        ttk.Button(file_row, text="Browse", command=self.browse_file).pack(side=tk.LEFT, padx=(0, 5))
-        ttk.Button(file_row, text="Load", command=self.load_file).pack(side=tk.LEFT)
+        file_entry = ttk.Entry(file_row, textvariable=self.file_path)
+        file_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 5))
+        
+        browse_btn = ttk.Button(file_row, text="Browse", command=self.browse_file, width=10)
+        browse_btn.pack(side=tk.LEFT, padx=(0, 5))
+        
+        load_btn = ttk.Button(file_row, text="Load", command=self.load_file, width=10)
+        load_btn.pack(side=tk.LEFT)
+        
+        # File info
+        self.info_label = ttk.Label(file_frame, text="No file loaded", wraplength=800)
+        self.info_label.pack(fill=tk.X, pady=(10, 0))
         
         # Target Table Selection
-        table_frame = ttk.LabelFrame(parent, text="Target Repository", padding="10")
+        table_frame = ttk.LabelFrame(content, text="Target Repository", padding="10")
         table_frame.pack(fill=tk.X, pady=(0, 10))
         
         table_row = ttk.Frame(table_frame)
@@ -274,102 +436,107 @@ class DataProcessorGUI:
         self.table_var = tk.StringVar(value="EGACE")
         
         ttk.Radiobutton(table_row, text="EGACE", variable=self.table_var, 
-                       value="EGACE", command=self.on_table_selected).pack(side=tk.LEFT, padx=(0, 10))
+                    value="EGACE", command=self.on_table_selected).pack(side=tk.LEFT, padx=(0, 10))
         ttk.Radiobutton(table_row, text="Assessment Certificates", variable=self.table_var, 
-                       value="Assessment Certificates", command=self.on_table_selected).pack(side=tk.LEFT)
+                    value="Assessment Certificates", command=self.on_table_selected).pack(side=tk.LEFT)
         
         ttk.Button(table_row, text="Validate File", command=self.validate_current_file).pack(side=tk.LEFT, padx=(10, 0))
         
         self.table_desc_label = ttk.Label(table_frame, text="EGACE (Evaluation, Graduation, and Certification of Education) records - Saves to 'records' table", 
-                                          foreground='gray', wraplength=800)
+                                        foreground='gray', wraplength=800)
         self.table_desc_label.pack(anchor=tk.W, pady=(5, 0))
         
-        # PHP Endpoint section
-        php_frame = ttk.LabelFrame(parent, text="API Endpoint", padding="10")
+        # API Endpoint section
+        php_frame = ttk.LabelFrame(content, text="API Endpoint", padding="10")
         php_frame.pack(fill=tk.X, pady=(0, 10))
         
         php_row = ttk.Frame(php_frame)
         php_row.pack(fill=tk.X)
         
         ttk.Label(php_row, text="URL:").pack(side=tk.LEFT, padx=(0, 5))
-        self.php_entry = ttk.Entry(php_row, textvariable=self.php_endpoint, width=80)
+        self.php_entry = ttk.Entry(php_row, textvariable=self.php_endpoint)
         self.php_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 5))
         
         ttk.Button(php_row, text="Test", command=self.test_php_endpoint).pack(side=tk.LEFT, padx=(0, 5))
         ttk.Button(php_row, text="Save", command=self.save_php_endpoint).pack(side=tk.LEFT)
         
-        # File info
-        self.info_label = ttk.Label(file_frame, text="No file loaded", wraplength=800)
-        self.info_label.pack(fill=tk.X, pady=(10, 0))
-        
         # Multi-column selection section
-        col_frame = ttk.LabelFrame(parent, text="Duplicate Detection - Select Columns", padding="10")
+        col_frame = ttk.LabelFrame(content, text="Duplicate Detection - Select Columns", padding="10")
         col_frame.pack(fill=tk.X, pady=(0, 10))
         
+        # Use a two-column grid layout for better space utilization
         listbox_frame = ttk.Frame(col_frame)
         listbox_frame.pack(fill=tk.X, pady=(0, 10))
         
-        ttk.Label(listbox_frame, text="Available Columns:").pack(anchor=tk.W)
+        # Left side - Available columns
+        left_frame = ttk.Frame(listbox_frame)
+        left_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         
-        selection_frame = ttk.Frame(listbox_frame)
-        selection_frame.pack(fill=tk.X, pady=(5, 0))
+        ttk.Label(left_frame, text="Available Columns:").pack(anchor=tk.W)
         
-        list_container = ttk.Frame(selection_frame)
-        list_container.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        list_container = ttk.Frame(left_frame)
+        list_container.pack(fill=tk.BOTH, expand=True, pady=(5, 0))
         
-        scrollbar = ttk.Scrollbar(list_container)
-        scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+        scrollbar_list = ttk.Scrollbar(list_container)
+        scrollbar_list.pack(side=tk.RIGHT, fill=tk.Y)
         
         self.column_listbox = tk.Listbox(list_container, selectmode=tk.MULTIPLE, 
-                                         yscrollcommand=scrollbar.set, height=6)
+                                        yscrollcommand=scrollbar_list.set, height=6)
         self.column_listbox.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         
-        scrollbar.config(command=self.column_listbox.yview)
+        scrollbar_list.config(command=self.column_listbox.yview)
         
-        button_frame = ttk.Frame(selection_frame)
-        button_frame.pack(side=tk.RIGHT, padx=(10, 0), fill=tk.Y)
+        # Center buttons
+        button_frame = ttk.Frame(listbox_frame)
+        button_frame.pack(side=tk.LEFT, padx=(10, 10), fill=tk.Y)
         
-        ttk.Button(button_frame, text="Add →", command=self.add_selected_columns, width=15).pack(pady=2)
-        ttk.Button(button_frame, text="← Remove", command=self.remove_selected_columns, width=15).pack(pady=2)
-        ttk.Button(button_frame, text="Add All", command=self.add_all_columns, width=15).pack(pady=2)
-        ttk.Button(button_frame, text="Remove All", command=self.remove_all_columns, width=15).pack(pady=2)
+        ttk.Button(button_frame, text="Add →", command=self.add_selected_columns, width=10).pack(pady=2)
+        ttk.Button(button_frame, text="← Remove", command=self.remove_selected_columns, width=10).pack(pady=2)
+        ttk.Button(button_frame, text="Add All", command=self.add_all_columns, width=10).pack(pady=2)
+        ttk.Button(button_frame, text="Remove All", command=self.remove_all_columns, width=10).pack(pady=2)
         
-        selected_frame = ttk.Frame(listbox_frame)
-        selected_frame.pack(fill=tk.X, pady=(10, 0))
+        # Right side - Selected columns
+        right_frame = ttk.Frame(listbox_frame)
+        right_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         
-        ttk.Label(selected_frame, text="Selected Columns for Duplicate Check:").pack(anchor=tk.W)
+        ttk.Label(right_frame, text="Selected Columns for Duplicate Check:").pack(anchor=tk.W)
         
-        self.selected_listbox = tk.Listbox(selected_frame, height=4)
-        self.selected_listbox.pack(fill=tk.X, pady=(5, 0))
+        self.selected_listbox = tk.Listbox(right_frame, height=6)
+        self.selected_listbox.pack(fill=tk.BOTH, expand=True, pady=(5, 0))
         
+        # Action buttons below
         action_frame = ttk.Frame(col_frame)
         action_frame.pack(fill=tk.X, pady=(10, 0))
         
         ttk.Button(action_frame, text="Find Duplicates in Selected Columns", 
-                  command=self.find_duplicates_multi).pack(side=tk.LEFT, padx=(0, 10))
+                command=self.find_duplicates_multi, width=30).pack(side=tk.LEFT, padx=(0, 10))
         
         ttk.Button(action_frame, text="Clear Selection", 
-                  command=self.clear_column_selection).pack(side=tk.LEFT)
+                command=self.clear_column_selection, width=15).pack(side=tk.LEFT)
         
         self.suggest_label = ttk.Label(col_frame, text="Load a file to see suggestions", wraplength=800)
         self.suggest_label.pack(fill=tk.X, pady=(10, 0))
         
         # Progress
-        progress_frame = ttk.LabelFrame(parent, text="Progress", padding="10")
+        progress_frame = ttk.LabelFrame(content, text="Progress", padding="10")
         progress_frame.pack(fill=tk.X, pady=(0, 10))
         self.progress_manager = ProgressManager(progress_frame)
         
         # Buttons
-        btn_frame = ttk.Frame(parent)
+        btn_frame = ttk.Frame(content)
         btn_frame.pack(fill=tk.X, pady=(0, 10))
         
-        ttk.Button(btn_frame, text="Remove Duplicates", command=self.remove_duplicates).pack(side=tk.LEFT, padx=(0, 5))
-        ttk.Button(btn_frame, text="Import to SRIS", command=self.send_to_php).pack(side=tk.LEFT, padx=(0, 5))
-        ttk.Button(btn_frame, text="Clear", command=self.clear_data).pack(side=tk.LEFT)
+        ttk.Button(btn_frame, text="Remove Duplicates", command=self.remove_duplicates, width=18).pack(side=tk.LEFT, padx=(0, 5))
+        ttk.Button(btn_frame, text="Import to SRIS", command=self.send_to_php, width=18).pack(side=tk.LEFT, padx=(0, 5))
+        ttk.Button(btn_frame, text="Clear", command=self.clear_data, width=12).pack(side=tk.LEFT)
         
         # Preview section
-        preview_frame = ttk.LabelFrame(parent, text="Data Preview", padding="10")
+        preview_frame = ttk.LabelFrame(content, text="Data Preview", padding="10")
         preview_frame.pack(fill=tk.BOTH, expand=True, pady=(0, 10))
+        
+        # Set a minimum height for the preview
+        preview_frame.pack_propagate(False)
+        preview_frame.config(height=250)
         
         tree_container = ttk.Frame(preview_frame)
         tree_container.pack(fill=tk.BOTH, expand=True)
@@ -385,7 +552,7 @@ class DataProcessorGUI:
             show="headings",
             xscrollcommand=h_scrollbar.set,
             yscrollcommand=v_scrollbar.set,
-            height=15,
+            height=10,
             selectmode="extended"
         )
         self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
@@ -413,10 +580,11 @@ class DataProcessorGUI:
         ttk.Button(resize_frame, text="Apply to All", command=self.resize_all_columns).pack(side=tk.LEFT, padx=(0, 5))
         ttk.Button(resize_frame, text="Reset to Default", command=self.reset_column_widths).pack(side=tk.LEFT)
         
-        results_frame = ttk.LabelFrame(parent, text="Results", padding="10")
-        results_frame.pack(fill=tk.X)
+        # Results section
+        results_frame = ttk.LabelFrame(content, text="Results", padding="10")
+        results_frame.pack(fill=tk.X, pady=(0, 10))
         
-        self.results_text = scrolledtext.ScrolledText(results_frame, height=8)
+        self.results_text = scrolledtext.ScrolledText(results_frame, height=6)
         self.results_text.pack(fill=tk.BOTH, expand=True)
         
         self.log("Welcome to Data Processor")
@@ -424,7 +592,7 @@ class DataProcessorGUI:
         self.log("2. Select target repository (EGACE or Assessment Certificates)")
         self.log("3. Select columns for duplicate checking")
         self.log("4. Click 'Find Duplicates in Selected Columns'")
-    
+
     def on_table_selected(self):
         """Handle table selection change with validation"""
         selected = self.table_var.get()
@@ -485,7 +653,7 @@ class DataProcessorGUI:
         about_frame = ttk.LabelFrame(parent, text="About", padding="15")
         about_frame.pack(fill=tk.X, padx=10, pady=10)
         
-        about_text = "Data Processor v1.0.0\n"
+        about_text = "Data Processor\n"
         about_text += "A tool for processing CSV and Excel files, detecting duplicates, and importing data to API endpoints.\n\n"
         about_text += "Features:\n"
         about_text += "• Load CSV and Excel files\n"
@@ -496,7 +664,8 @@ class DataProcessorGUI:
         about_text += "• Select target table (EGACE or Assessment Certificates)\n"
         about_text += "• Table validation to prevent mismatches\n"
         about_text += "• Resizable columns with persistent widths\n"
-        about_text += "• Settings saved in SQLite database"
+        about_text += "• Settings saved in SQLite database\n"
+        about_text += "\nLogged in as: " + (self.user_data.get('email', 'Unknown'))
         
         ttk.Label(about_frame, text=about_text, justify=tk.LEFT).pack(anchor=tk.W)
     
@@ -1232,7 +1401,7 @@ class DataProcessorGUI:
         self.log(f"✗ Failed: {error_msg}")
     
     def send_to_php(self):
-        """Send to PHP with simplified statistics - buttons always visible at bottom"""
+        """Send to PHP with simplified statistics"""
         # Check if we have any processed data
         has_processed = (hasattr(self.data_processor, 'processed_data') and self.data_processor.processed_data) or \
                        (hasattr(self.data_processor, 'processed_data_multi') and self.data_processor.processed_data_multi)
@@ -1270,13 +1439,13 @@ class DataProcessorGUI:
         
         unique_records = total_records - duplicate_count
         
-        # Create the dialog - fixed height with buttons always visible
+        # Create the dialog
         dialog = tk.Toplevel(self.root)
         dialog.title("Import Data to an API Endpoint - Options")
-        dialog.geometry("600x520")  # Fixed height
+        dialog.geometry("600x520")
         dialog.transient(self.root)
         dialog.grab_set()
-        dialog.resizable(False, False)  # Prevent resizing
+        dialog.resizable(False, False)
         
         dialog.update_idletasks()
         x = (dialog.winfo_screenwidth() // 2) - (dialog.winfo_width() // 2)
@@ -1288,9 +1457,9 @@ class DataProcessorGUI:
         main_container.pack(fill=tk.BOTH, expand=True)
         
         # Configure grid weights
-        main_container.grid_rowconfigure(0, weight=0)  # Title - fixed
-        main_container.grid_rowconfigure(1, weight=1)  # Content - expands
-        main_container.grid_rowconfigure(2, weight=0)  # Buttons - fixed
+        main_container.grid_rowconfigure(0, weight=0)
+        main_container.grid_rowconfigure(1, weight=1)
+        main_container.grid_rowconfigure(2, weight=0)
         main_container.grid_columnconfigure(0, weight=1)
         
         # Title
@@ -1396,7 +1565,7 @@ class DataProcessorGUI:
             ttk.Label(warning_frame, text="⚠️ Sending duplicates may cause duplicate entries in database", 
                      foreground='orange').pack()
         
-        # Buttons at the bottom - ALWAYS VISIBLE
+        # Buttons at the bottom
         btn_frame = ttk.Frame(main_container)
         btn_frame.grid(row=2, column=0, sticky="ew", pady=(10, 0))
         
@@ -1422,7 +1591,7 @@ class DataProcessorGUI:
             canvas.unbind_all("<MouseWheel>")
         
         dialog.bind("<Destroy>", _on_dialog_destroy)
-
+    
     def _process_send_option(self, dialog):
         """Process the selected send option"""
         option = self.send_option.get()
@@ -1471,7 +1640,7 @@ class DataProcessorGUI:
             messagebox.showerror("Error", f"Failed to process: {str(e)}")
     
     def _send_data_to_php(self, data_to_send):
-        """Import data with validation"""
+        """Import data with validation and user metadata"""
         endpoint = self.php_endpoint.get().strip()
         if not endpoint:
             self.progress_manager.stop()
@@ -1500,6 +1669,25 @@ class DataProcessorGUI:
                 "Do you want to continue sending anyway?"
             ):
                 return
+        
+        # Prepare import metadata with user information
+        import_metadata = {
+            'user_id': self.user_data.get('id', None),
+            'user_email': self.user_data.get('email', None),
+            'user_fullname': self.user_data.get('fullname', None),
+            'username': self.user_data.get('username', None),
+            'role': self.user_data.get('role', None),
+            'filename': os.path.basename(self.file_path.get()) if self.file_path.get() else None,
+            'target_table': target_value,
+            'timestamp': time.strftime("%Y-%m-%d %H:%M:%S"),
+            'record_count': len(data_to_send)
+        }
+        
+        # Add to data_processor file_info
+        self.data_processor.file_info['import_metadata'] = import_metadata
+        self.data_processor.file_info['user_id'] = self.user_data.get('id', None)
+        
+        self.log(f"📋 Import metadata prepared - User ID: {import_metadata.get('user_id')}, Records: {import_metadata.get('record_count')}")
         
         self.progress_manager.update_status(f"Sending {len(data_to_send)} records to {target_display}...")
         
@@ -1542,10 +1730,11 @@ class DataProcessorGUI:
     def _send_complete(self, result, records_sent):
         """Handle successful send completion"""
         target_display = self.table_var.get()
+        user_id = self.user_data.get('id', 'Unknown')
         
         if result['success']:
             self.progress_manager.complete(f"✓ Sent {records_sent} records to {target_display} successfully")
-            messagebox.showinfo("Success", result['message'])
+            messagebox.showinfo("Success", f"{result['message']}\n\nRecords sent: {records_sent}")
             self.log(f"✓ Data sent to {target_display}: {records_sent} records")
             
             if 'response' in result and result['response']:
