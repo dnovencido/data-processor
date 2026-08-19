@@ -9,10 +9,10 @@ class Config:
     APP_AUTHOR = "Data Processor Team"
     
     # Auth settings
-    AUTH_ENDPOINT = "http://localhost:9000/login_api.php"  # Your PHP login endpoint
+    AUTH_ENDPOINT = "https://sris.tesda-ptcurdaneta.com/login_api.php"  # Your PHP login endpoint
     
     # Default settings
-    DEFAULT_PHP_ENDPOINT = "http://localhost:9000/process_data.php"
+    DEFAULT_PHP_ENDPOINT = "https://sris.tesda-ptcurdaneta.com/process_data.php"
     DEFAULT_WINDOW_WIDTH = 1200
     DEFAULT_WINDOW_HEIGHT = 800
     

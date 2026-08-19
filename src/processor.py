@@ -55,7 +55,7 @@ class DataProcessor:
             return False
     
     def read_file(self, file_path: str) -> Tuple[pd.DataFrame, Dict]:
-        """Read CSV or Excel file with merged cell handling"""
+        """Read CSV or Excel file with merged cell handling - now with empty row detection"""
         self._update_progress(0, f"Reading file: {os.path.basename(file_path)}")
         
         try:
@@ -71,30 +71,26 @@ class DataProcessor:
             
             # Read based on file type
             if file_ext in ['.xlsx', '.xls']:
-                # Try to use openpyxl for better merged cell handling
                 try:
                     from openpyxl import load_workbook
                     wb = load_workbook(file_path, data_only=True)
                     ws = wb.active
                     
-                    # Get the maximum column count from the worksheet
                     max_col = ws.max_column
                     print(f"Excel has {ws.max_row} rows and {max_col} columns")
                     
-                    # Count merged cells safely
+                    # Count merged cells
                     merged_count = 0
                     if hasattr(ws, 'merged_cells') and ws.merged_cells:
-                        # For openpyxl 2.6+, merged_cells is a MultiCellRange
                         try:
                             merged_count = len(ws.merged_cells) if hasattr(ws.merged_cells, '__len__') else 0
                         except:
-                            # If len() fails, count manually
                             for merged_range in ws.merged_cells.ranges:
                                 merged_count += 1
                     
                     print(f"Found {merged_count} merged cell ranges")
                     
-                    # Read using pandas with header=None to get raw data
+                    # Read raw data without headers
                     df_raw = pd.read_excel(file_path, header=None)
                     
                     # Ensure we have all columns
@@ -102,19 +98,44 @@ class DataProcessor:
                         for i in range(len(df_raw.columns), max_col):
                             df_raw[i] = pd.NA
                     
-                    # Use row 2 (index 1) as headers
-                    if len(df_raw) > 1:
+                    # ===== NEW: Detect if first row is empty =====
+                    first_row_empty = True
+                    if len(df_raw) > 0:
+                        row0 = df_raw.iloc[0]
+                        for val in row0:
+                            if not pd.isna(val) and str(val).strip() != '':
+                                first_row_empty = False
+                                break
+                    
+                    print(f"First row empty: {first_row_empty}")
+                    
+                    # Determine where headers are
+                    if first_row_empty:
+                        # Row 0 is empty, headers are in row 1 (index 1)
+                        header_row_index = 1
+                        # Data starts at row 2 (index 2)
+                        data_start_row = 2
+                        print("Using row 2 as headers (row 1 was empty)")
+                    else:
+                        # Row 0 has data, headers are in row 0 (index 0)
+                        header_row_index = 0
+                        # Data starts at row 1 (index 1)
+                        data_start_row = 1
+                        print("Using row 1 as headers (first row has data)")
+                    
+                    # Extract headers from the correct row
+                    if len(df_raw) > header_row_index:
                         headers = []
                         for i in range(max_col):
-                            if i < len(df_raw.iloc[1]) and not pd.isna(df_raw.iloc[1, i]) and str(df_raw.iloc[1, i]).strip() != '':
-                                headers.append(str(df_raw.iloc[1, i]).strip())
+                            if i < len(df_raw.iloc[header_row_index]) and not pd.isna(df_raw.iloc[header_row_index, i]) and str(df_raw.iloc[header_row_index, i]).strip() != '':
+                                headers.append(str(df_raw.iloc[header_row_index, i]).strip())
                             else:
                                 headers.append(f"Column_{i+1}")
                         
-                        print(f"Created {len(headers)} headers from row 2")
+                        print(f"Created {len(headers)} headers from row {header_row_index + 1}")
                         
-                        # Read with header=1 (row 2)
-                        df = pd.read_excel(file_path, header=1)
+                        # Read with the correct header row
+                        df = pd.read_excel(file_path, header=header_row_index)
                         
                         # Ensure all columns exist
                         if len(df.columns) < max_col:
@@ -127,6 +148,19 @@ class DataProcessor:
                         else:
                             generic_headers = [f"Column_{i+1}" for i in range(len(df.columns))]
                             df.columns = generic_headers
+                        
+                        # Remove the empty row from the beginning if it exists
+                        if first_row_empty and len(df) > 0:
+                            # Check if first row is all empty
+                            first_row = df.iloc[0]
+                            all_empty = True
+                            for val in first_row:
+                                if not pd.isna(val) and str(val).strip() != '':
+                                    all_empty = False
+                                    break
+                            if all_empty:
+                                df = df.iloc[1:].reset_index(drop=True)
+                                print("Removed empty first row from data")
                     else:
                         df = pd.read_excel(file_path, header=0)
                         generic_headers = [f"Column_{i+1}" for i in range(len(df.columns))]
@@ -136,8 +170,22 @@ class DataProcessor:
                     
                 except ImportError:
                     print("openpyxl not available, using pandas only")
-                    # Fallback to pandas only - try reading from row 2
-                    df = pd.read_excel(file_path, header=1)
+                    # Try to detect empty first row using pandas
+                    df_raw = pd.read_excel(file_path, header=None)
+                    first_row_empty = True
+                    if len(df_raw) > 0:
+                        row0 = df_raw.iloc[0]
+                        for val in row0:
+                            if not pd.isna(val) and str(val).strip() != '':
+                                first_row_empty = False
+                                break
+                    
+                    if first_row_empty:
+                        # Use row 1 (index 1) as headers
+                        df = pd.read_excel(file_path, header=1)
+                    else:
+                        # Use row 0 as headers
+                        df = pd.read_excel(file_path, header=0)
                     
                     # Clean column names
                     new_columns = []
@@ -162,11 +210,12 @@ class DataProcessor:
                 
                 if empty_rows:
                     df = df.drop(index=empty_rows)
+                    print(f"Removed {len(empty_rows)} mostly empty rows")
                 
                 file_info['sheets'] = pd.ExcelFile(file_path).sheet_names
                 
             elif file_ext == '.csv':
-                # Try different encodings
+                # CSV handling remains the same
                 encodings = ['utf-8', 'latin-1', 'cp1252']
                 df = None
                 for enc in encodings:
@@ -179,7 +228,6 @@ class DataProcessor:
                 if df is None:
                     df = pd.read_csv(file_path, header=0)
                 
-                # Clean column names
                 new_columns = []
                 for i, col in enumerate(df.columns):
                     col_str = str(col).strip()
@@ -192,7 +240,7 @@ class DataProcessor:
             else:
                 raise ValueError(f"Unsupported format: {file_ext}")
             
-            # Ensure we have at least 48 columns (pad with empty columns if needed)
+            # Ensure we have at least 48 columns
             if len(df.columns) < 48:
                 print(f"WARNING: Expected 48 columns but got {len(df.columns)}. Adding missing columns...")
                 for i in range(len(df.columns), 48):
