@@ -19,11 +19,18 @@ class LoginWindow:
         self.user_data = None
         self.email_placeholder = "Email"
         self.password_placeholder = "Password"
+<<<<<<< HEAD
         self.icon_image = None  # Keep reference to prevent garbage collection
         
         # Remove default window decorations for custom title bar
         self.root.overrideredirect(True)
         self.root.geometry("400x520")
+=======
+        
+        # Remove default window decorations for custom title bar
+        self.root.overrideredirect(True)
+        self.root.geometry("400x500")
+>>>>>>> 4248f72954d4cb10fd334d17c4bb1ae2dc257019
         
         # Center the window
         self.center_window()
@@ -44,7 +51,11 @@ class LoginWindow:
         """Center the window on screen"""
         self.root.update_idletasks()
         x = (self.root.winfo_screenwidth() // 2) - 200
+<<<<<<< HEAD
         y = (self.root.winfo_screenheight() // 2) - 260
+=======
+        y = (self.root.winfo_screenheight() // 2) - 250
+>>>>>>> 4248f72954d4cb10fd334d17c4bb1ae2dc257019
         self.root.geometry(f"+{x}+{y}")
     
     def setup_dragging(self):
@@ -64,6 +75,7 @@ class LoginWindow:
         self.title_label.bind('<Button-1>', start_drag)
         self.title_label.bind('<B1-Motion>', drag)
     
+<<<<<<< HEAD
     def get_base_path(self):
         """Get the base path for the application"""
         # If running as bundled app (PyInstaller)
@@ -113,6 +125,8 @@ class LoginWindow:
         print("No icon image found. Using text fallback.")
         return None
     
+=======
+>>>>>>> 4248f72954d4cb10fd334d17c4bb1ae2dc257019
     def setup_ui(self):
         """Setup the login UI"""
         # Main container
@@ -121,14 +135,23 @@ class LoginWindow:
         
         # Custom title bar
         self.header_frame = tk.Frame(main_frame, bg='#2c3e50', height=40)
+<<<<<<< HEAD
         self.header_frame.pack(fill=tk.X, pady=(0, 10))
+=======
+        self.header_frame.pack(fill=tk.X, pady=(0, 20))
+>>>>>>> 4248f72954d4cb10fd334d17c4bb1ae2dc257019
         self.header_frame.pack_propagate(False)
         
         # Title
         self.title_label = tk.Label(
             self.header_frame,
+<<<<<<< HEAD
             text="TESDA-Data Processor",
             font=('Arial', 12, 'bold'),
+=======
+            text="Data Processor",
+            font=('Arial', 16, 'bold'),
+>>>>>>> 4248f72954d4cb10fd334d17c4bb1ae2dc257019
             fg='#ecf0f1',
             bg='#2c3e50'
         )
@@ -146,6 +169,7 @@ class LoginWindow:
         close_btn.pack(side=tk.RIGHT)
         close_btn.bind('<Button-1>', lambda e: self.root.destroy())
         
+<<<<<<< HEAD
         # App Icon - using image instead of text
         icon_image = self.load_icon_image()
         
@@ -205,6 +229,16 @@ class LoginWindow:
             )
         
         icon_label.pack()
+=======
+        # App Icon
+        icon_label = tk.Label(
+            main_frame,
+            text="📊",
+            font=('Arial', 48),
+            bg='#2c3e50'
+        )
+        icon_label.pack(pady=(0, 20))
+>>>>>>> 4248f72954d4cb10fd334d17c4bb1ae2dc257019
         
         # Login title
         tk.Label(
